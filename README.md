@@ -41,6 +41,13 @@ MSNP7 clients sign in with MD5 challenge-response instead of Passport. For this,
 - Windows XP (or later) with MSN Messenger installed
 - Local network (LAN recommended)
 
+## Tested server setups
+
+- Debian 12 LXC (in Proxmox 9)
+  - Minimum server specs (small group of clients)
+  - 256MB RAM
+  - 6GB Storage
+
 ## Setup
 
 ### 1. Clone this repository
