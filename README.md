@@ -45,43 +45,43 @@ MSNP7 clients sign in with MD5 challenge-response instead of Passport. For this,
 
 ### 1. Clone this repository
 
-\`\`\`bash
+```bash
 git clone https://github.com/sabaraido/lingua-franca-messenger.git
 cd lingua-franca-messenger
-\`\`\`
+```
 
 ### 2. Configure environment
 
-\`\`\`bash
+```bash
 cp .env.example .env
-\`\`\`
+```
 
 Edit \`.env\` and set your server's IP address:
 
-\`\`\`
+```
 LFM_PUBLIC_HOST=192.168.1.x
-\`\`\`
+```
 
 Generate your own root CA and Passport server certificate:
 
-\`\`\`bash
+```bash
 scripts/gen-certs.sh
-\`\`\`
+```
 
 Keep \`ca/ca-key.pem\` private. Clients trust this CA as a root authority, so anyone with the key could forge certificates for any site. Never commit or share \`ca/\`, \`certs/\` or \`.env\` (they are listed in \`.gitignore\`).
 
 ### 3. Start the server
 
-\`\`\`bash
+```bash
 docker build -f Dockerfile.base -t lfm-base:latest .   # first time only (OpenSSL 1.0.2 + stunnel)
 docker compose up -d --build
-\`\`\`
+```
 
 ### 4. Add a user
 
-\`\`\`bash
+```bash
 docker compose exec lfm-server /app/lfm -adduser your@email.com:password:DisplayName
-\`\`\`
+```
 
 The running server picks up the change automatically; no restart is needed. Passwords are stored as bcrypt hashes. Hashes created by older versions (SHA-256) are upgraded to bcrypt on the user's next successful sign-in.
 
@@ -93,14 +93,14 @@ On the client PC, set the preferred DNS server to the server's IP (\`192.168.1.x
 **Control Panel → Network Connections → Local Area Connection → Properties → Internet Protocol (TCP/IP) → Use the following DNS server addresses**.
 Leave the alternate DNS server empty, then run \`ipconfig /flushdns\`.
 
-If the client needs internet access too, set \`LFM_DNS_UPSTREAM=8.8.8.8:53\` (or your router) in \`.env\` to forward other names. To disable the built-in DNS server, set \`LFM_DNS_ADDR=off\` and edit the client's \`hosts\` file instead:
+If the client needs internet access too, set \`LFM_DNS_UPSTREAM=8.8.8.8:53\` (or your router) in \`.env\` to forward other names. To disable the built-in DNS server, set \`LFM_DNS_ADDR=off\` and edit the client's \`hosts\` file instead ( for Windows users: located at C:\Windows\system32\drivers\ets\ ) :
 
-\`\`\`
+```
 192.168.1.x   messenger.hotmail.com
 192.168.1.x   gateway.messenger.hotmail.com
 192.168.1.x   nexus.passport.com
 192.168.1.x   login.passport.com
-\`\`\`
+```
 
 ### 6. Install CA certificate
 
@@ -112,7 +112,7 @@ Launch MSN Messenger and sign in with the credentials you created in step 4.
 
 ## Architecture
 
-\`\`\`
+```
 [MSN Messenger Client]
         |
         | TCP :1863 (Dispatch Server)
@@ -132,14 +132,13 @@ Launch MSN Messenger and sign in with the credentials you created in step 4.
         | TCP :1865 (Switchboard Server)
         |
 [Switchboard Server] ──→ routes messages between users
-\`\`\`
-
+```
 ## Development
 
-\`\`\`bash
+```bash
 go vet ./...
 go test -race ./...
-\`\`\`
+```
 
 \`src/integration\` starts the real servers and drives simulated MSNP8 (5.0) and MSNP10 (6.2) clients through sign-in, presence, blocking, reverse-list notifications, duplicate sign-in and cross-version chat.
 
