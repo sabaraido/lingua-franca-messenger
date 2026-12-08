@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math/rand"
 	"os"
 	"strings"
 	"sync"
@@ -58,6 +59,10 @@ type User struct {
 	Privacy  string     `json:"privacy,omitempty"`
 	Groups   []*Group   `json:"groups,omitempty"`
 	Contacts []*Contact `json:"contacts,omitempty"`
+	// Description はプロフィール説明。InterestTags は興味タグ。
+	// どちらも既定は空(未設定ならJSONに出力されない)。
+	Description  string   `json:"description,omitempty"`
+	InterestTags []string `json:"interest_tags,omitempty"`
 }
 
 // UserStore はユーザーとコンタクトリストをJSONファイルに保存する。
@@ -270,6 +275,105 @@ func (s *UserStore) ChangePassword(email, oldPassword, newPassword string) error
 	// 新パスワードでMD5認証用の値を作り直す(MD5認証が無効なら空にする)
 	s.setLegacyMD5Locked(u, newPassword)
 	return s.save()
+}
+
+// SetProfile はメールアドレスとパスワードが一致する場合のみ、プロフィール説明と
+// 興味タグを更新する。tags が nil なら既存のタグはそのまま維持され、
+// 空スライスならクリアされる。
+func (s *UserStore) SetProfile(email, password, description string, tags []string) error {
+	s.refresh()
+	s.mu.RLock()
+	u, ok := s.users[normalizeEmail(email)]
+	hash := ""
+	if ok {
+		hash = u.PasswordHash
+	}
+	s.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("user %s not found", email)
+	}
+	valid, _ := verifyPassword(hash, password)
+	if !valid {
+		// 存在するユーザーと間違えられないよう、応答は同じ形にする
+		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
+		return fmt.Errorf("password does not match for %s", email)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshLocked()
+	u, ok = s.users[normalizeEmail(email)]
+	if !ok {
+		return fmt.Errorf("user %s not found", email)
+	}
+	u.Description = description
+	if tags != nil {
+		u.InterestTags = tags
+	}
+	return s.save()
+}
+
+// Profile はプロフィール表示用の安全なユーザー情報。認証関連の一切の
+// フィールド(パスワードハッシュ・MD5値など)を含まない。
+type Profile struct {
+	Email        string   `json:"email"`
+	FriendlyName string   `json:"friendly_name"`
+	Description  string   `json:"description,omitempty"`
+	InterestTags []string `json:"interest_tags,omitempty"`
+}
+
+// SearchProfiles は検索条件に合うユーザー的最大count件のプロフィールを返す。
+// queryはdescription・メールアドレス・興味タグに対して大文字小文字を区別しない
+// 部分一致で照合する。queryが空なら既存ユーザーからランダムに最大count件を選ぶ。
+// countが1未満なら全件返す。
+func (s *UserStore) SearchProfiles(query string, count int) []Profile {
+	s.refresh()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	matches := make([]*User, 0, len(s.users))
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		// 検索語なし: ランダムに選ぶ
+		for _, u := range s.users {
+			matches = append(matches, u)
+		}
+		rand.Shuffle(len(matches), func(i, j int) { matches[i], matches[j] = matches[j], matches[i] })
+	} else {
+		for _, u := range s.users {
+			if profileMatches(u, q) {
+				matches = append(matches, u)
+			}
+		}
+	}
+	if count > 0 && len(matches) > count {
+		matches = matches[:count]
+	}
+
+	profiles := make([]Profile, 0, len(matches))
+	for _, u := range matches {
+		p := Profile{Email: u.Email, FriendlyName: u.FriendlyName, Description: u.Description}
+		if len(u.InterestTags) > 0 {
+			tags := append([]string(nil), u.InterestTags...)
+			p.InterestTags = tags
+		}
+		profiles = append(profiles, p)
+	}
+	return profiles
+}
+
+// profileMatches は小文字化済みのクエリqが、ユーザーのdescription・メール・
+// 興味タグのいずれかに部分一致するかを返す。呼び出し側で読み取りロックを持つこと。
+func profileMatches(u *User, q string) bool {
+	if strings.Contains(strings.ToLower(u.Description), q) ||
+		strings.Contains(strings.ToLower(u.Email), q) {
+		return true
+	}
+	for _, t := range u.InterestTags {
+		if strings.Contains(strings.ToLower(t), q) {
+			return true
+		}
+	}
+	return false
 }
 
 // Authenticate はパスワードを照合する。旧形式のハッシュは成功時にbcryptへ置き換える。

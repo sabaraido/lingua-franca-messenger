@@ -84,7 +84,9 @@ docker build -f Dockerfile.base -t lfm-base:latest .   # first time only (OpenSS
 docker compose up -d --build
 ```
 
-### 4. Add a user
+### User management
+
+#### 4. Add a user
 
 ```bash
 docker compose exec lfm-server /app/lfm -adduser your@email.com:password:DisplayName
@@ -92,13 +94,38 @@ docker compose exec lfm-server /app/lfm -adduser your@email.com:password:Display
 
 The running server picks up the change automatically; no restart is needed. Passwords are stored as bcrypt hashes. Hashes created by older versions (SHA-256) are upgraded to bcrypt on the user's next successful sign-in.
 
+#### Change password
+
 To change an existing user's password, use `-chpass` with `email:oldpassword:newpassword`. The change only goes through if the email and old password match the stored hash; the new password is then stored as a bcrypt hash (and the MSNP7 MD5 auth value, if present, is recomputed for it).
 
 ```bash
 docker compose exec lfm-server /app/lfm -chpass your@email.com:oldpassword:newpassword
 ```
 
+#### Update user profile info
+
+To update a user's profile description and interest tags, use `-setprofile` with `email:password:description[:tags]`. The change only goes through if the email and password match the stored hash. Tags are comma-separated: include the tag section to replace them (an empty one clears them), or omit it entirely to keep the current tags; an empty description clears it.
+
+```bash
+docker compose exec lfm-server /app/lfm -setprofile your@email.com:password:I like retro gaming:retro,gaming
+```
+
 No restart is needed; the running server picks up the change automatically.
+
+#### Searching for users
+
+To look up users, use `-finduser` with a search term. It does a case-insensitive substring match against each user's profile description, email address and interest tags, and prints the matching profiles (email, friendly name, description and tags — never password hashes or MD5 auth values). Use `-count N` to limit how many profiles are shown; it defaults to 1, and a value below 1 shows all matches.
+
+```bash
+docker compose exec lfm-server /app/lfm -finduser retro -count 10
+```
+
+With no search term (or an empty one), a random existing user is returned instead; combine it with `-count` to pick more at once:
+
+```bash
+docker compose exec lfm-server /app/lfm -finduser ""
+docker compose exec lfm-server /app/lfm -finduser "" -count 5
+```
 
 ### 5. Configure client PC
 
