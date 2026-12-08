@@ -92,6 +92,14 @@ docker compose exec lfm-server /app/lfm -adduser your@email.com:password:Display
 
 The running server picks up the change automatically; no restart is needed. Passwords are stored as bcrypt hashes. Hashes created by older versions (SHA-256) are upgraded to bcrypt on the user's next successful sign-in.
 
+To change an existing user's password, use `-chpass` with `email:oldpassword:newpassword`. The change only goes through if the email and old password match the stored hash; the new password is then stored as a bcrypt hash (and the MSNP7 MD5 auth value, if present, is recomputed for it).
+
+```bash
+docker compose exec lfm-server /app/lfm -chpass your@email.com:oldpassword:newpassword
+```
+
+No restart is needed; the running server picks up the change automatically.
+
 ### 5. Configure client PC
 
 LFM includes a DNS server (UDP 53 on \`LFM_PUBLIC_HOST\`) that resolves \`*.messenger.hotmail.com\`, \`*.passport.com\` and \`*.passport.net\` to the server. Other names get an immediate NXDOMAIN, so the client does not hang waiting for unreachable Microsoft services.

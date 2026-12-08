@@ -31,6 +31,7 @@ func main() {
 	usersPath := getEnv("LFM_USERS_PATH", "/app/data/users.json")
 
 	addUser := flag.String("adduser", "", "email:password:friendlyname 形式でユーザーを追加/更新して終了する")
+	chpass := flag.String("chpass", "", "email:oldpassword:newpassword 形式のパスワード変更(旧パスワードが一致する場合のみ)して終了する")
 	flag.Parse()
 
 	store, err := core.NewUserStore(usersPath)
@@ -49,6 +50,18 @@ func main() {
 			log.Fatalf("failed to add user: %v", err)
 		}
 		fmt.Printf("user added: %s (%s)\n", email, friendlyName)
+		return
+	}
+
+	if *chpass != "" {
+		email, oldPassword, newPassword, perr := parseChpass(*chpass)
+		if perr != nil {
+			log.Fatalf("invalid -chpass value: %v", perr)
+		}
+		if err := store.ChangePassword(email, oldPassword, newPassword); err != nil {
+			log.Fatalf("failed to change password: %v", err)
+		}
+		fmt.Printf("password changed: %s\n", email)
 		return
 	}
 
@@ -135,6 +148,14 @@ func parseAddUser(s string) (email, password, friendlyName string, err error) {
 		friendlyName = localPart(email)
 	}
 	return email, password, friendlyName, nil
+}
+
+func parseChpass(s string) (email, oldPassword, newPassword string, err error) {
+	parts := splitN3(s, ':')
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", fmt.Errorf("expected email:oldpassword:newpassword, got %q", s)
+	}
+	return parts[0], parts[1], parts[2], nil
 }
 
 func splitN3(s string, sep byte) []string {

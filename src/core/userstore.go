@@ -232,6 +232,46 @@ func (s *UserStore) AddUser(email, password, friendlyName string) error {
 	return s.save()
 }
 
+// ChangePassword はメールアドレスと旧パスワードが保存済みハッシュと一致する場合のみ、
+// 新パスワード(bcrypt)へ変更する。MSNP7用のMD5認証値も新しいパスワードで更新する。
+func (s *UserStore) ChangePassword(email, oldPassword, newPassword string) error {
+	if newPassword == "" {
+		return fmt.Errorf("new password must not be empty")
+	}
+	s.refresh()
+	s.mu.RLock()
+	u, ok := s.users[normalizeEmail(email)]
+	hash := ""
+	if ok {
+		hash = u.PasswordHash
+	}
+	s.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("user %s not found", email)
+	}
+	valid, _ := verifyPassword(hash, oldPassword)
+	if !valid {
+		// 存在するユーザーと間違えられないよう、応答は同じ形にする
+		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(oldPassword))
+		return fmt.Errorf("old password does not match for %s", email)
+	}
+	newHash, err := hashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshLocked()
+	u, ok = s.users[normalizeEmail(email)]
+	if !ok {
+		return fmt.Errorf("user %s not found", email)
+	}
+	u.PasswordHash = newHash
+	// 新パスワードでMD5認証用の値を作り直す(MD5認証が無効なら空にする)
+	s.setLegacyMD5Locked(u, newPassword)
+	return s.save()
+}
+
 // Authenticate はパスワードを照合する。旧形式のハッシュは成功時にbcryptへ置き換える。
 func (s *UserStore) Authenticate(email, password string) bool {
 	s.refresh()
