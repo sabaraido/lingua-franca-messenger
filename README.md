@@ -175,6 +175,19 @@ Launch MSN Messenger and sign in with the credentials you created in step 4.
         |
 [Switchboard Server] ──→ routes messages between users
 ```
+
+### Internal documentation
+
+For how the code itself is organized and works (each file has English and 日本語 sections):
+
+- [docs/architecture.md](docs/architecture.md) — process wiring, ports, env vars, CLI flags
+- [docs/core-package.md](docs/core-package.md) — user store, tokens/tickets, auth crypto, protocol negotiation
+- [docs/dispatch-server.md](docs/dispatch-server.md) — version negotiation and NS redirect
+- [docs/notification-server.md](docs/notification-server.md) — login, presence, contact lists (the core server)
+- [docs/switchboard-server.md](docs/switchboard-server.md) — chat sessions, invites, message relay
+- [docs/passport-server.md](docs/passport-server.md) — Passport/RST.srf/RST2.srf emulation and the ABCH address book
+- [docs/side-servers.md](docs/side-servers.md) — built-in DNS server and client-config web endpoint
+
 ## Development
 
 ```bash
