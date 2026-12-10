@@ -31,6 +31,10 @@ func main() {
 	usersPath := getEnv("LFM_USERS_PATH", "/app/data/users.json")
 
 	addUser := flag.String("adduser", "", "email:password:friendlyname 形式でユーザーを追加/更新して終了する")
+	chpass := flag.String("chpass", "", "email:oldpassword:newpassword 形式のパスワード変更(旧パスワードが一致する場合のみ)して終了する")
+	setprofile := flag.String("setprofile", "", "email:password:description[:tag1,tag2] 形式のプロフィール説明・興味タグ更新(パスワードが一致する場合のみ)して終了する")
+	finduser := flag.String("finduser", "", "プロフィール説明文・メールアドレス・興味タグに部分一致するユーザーを検索して表示し終了する(空ならランダム選択)")
+	count := flag.Int("count", 1, "-finduser と併用する場合の最大表示件数(1未満なら全件)")
 	flag.Parse()
 
 	store, err := core.NewUserStore(usersPath)
@@ -49,6 +53,55 @@ func main() {
 			log.Fatalf("failed to add user: %v", err)
 		}
 		fmt.Printf("user added: %s (%s)\n", email, friendlyName)
+		return
+	}
+
+	if *chpass != "" {
+		email, oldPassword, newPassword, perr := parseChpass(*chpass)
+		if perr != nil {
+			log.Fatalf("invalid -chpass value: %v", perr)
+		}
+		if err := store.ChangePassword(email, oldPassword, newPassword); err != nil {
+			log.Fatalf("failed to change password: %v", err)
+		}
+		fmt.Printf("password changed: %s\n", email)
+		return
+	}
+
+	if *setprofile != "" {
+		email, password, description, tags, perr := parseSetprofile(*setprofile)
+		if perr != nil {
+			log.Fatalf("invalid -setprofile value: %v", perr)
+		}
+		if err := store.SetProfile(email, password, description, tags); err != nil {
+			log.Fatalf("failed to set profile: %v", err)
+		}
+		fmt.Printf("profile updated: %s\n", email)
+		return
+	}
+
+	// -finduser は値が空でも「ランダム選択の実行」として扱うため、フラグ自体が指定されたかを判定する
+	finduserGiven := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "finduser" {
+			finduserGiven = true
+		}
+	})
+	if finduserGiven {
+		profiles := store.SearchProfiles(*finduser, *count)
+		if len(profiles) == 0 {
+			fmt.Println("no users found")
+			return
+		}
+		for _, p := range profiles {
+			fmt.Printf("%s (%s)\n", p.Email, p.FriendlyName)
+			if p.Description != "" {
+				fmt.Printf("  %s\n", p.Description)
+			}
+			if len(p.InterestTags) > 0 {
+				fmt.Printf("  tags: %s\n", strings.Join(p.InterestTags, ", "))
+			}
+		}
 		return
 	}
 
@@ -137,12 +190,47 @@ func parseAddUser(s string) (email, password, friendlyName string, err error) {
 	return email, password, friendlyName, nil
 }
 
+func parseChpass(s string) (email, oldPassword, newPassword string, err error) {
+	parts := splitN3(s, ':')
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", fmt.Errorf("expected email:oldpassword:newpassword, got %q", s)
+	}
+	return parts[0], parts[1], parts[2], nil
+}
+
+// parseSetprofile は email:password:description[:tags] を解析する。
+// tags 欄がある場合のみカンマ区切りで興味タグを置き換える(空ならクリア)。
+// ない場合は nil を返し、既存のタグは変更されない。
+func parseSetprofile(s string) (email, password, description string, tags []string, err error) {
+	parts := splitN(s, ':', 4)
+	if len(parts) < 3 || parts[0] == "" || parts[1] == "" {
+		return "", "", "", nil, fmt.Errorf("expected email:password:description[:tags], got %q", s)
+	}
+	email = parts[0]
+	password = parts[1]
+	description = parts[2]
+	if len(parts) >= 4 {
+		tags = []string{}
+		for _, t := range strings.Split(parts[3], ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				tags = append(tags, t)
+			}
+		}
+	}
+	return email, password, description, tags, nil
+}
+
 func splitN3(s string, sep byte) []string {
+	return splitN(s, sep, 3)
+}
+
+// splitN は sep で最大 n-1 回まで分割する。最後の要素は残りの全体。
+func splitN(s string, sep byte, n int) []string {
 	var result []string
 	start := 0
 	count := 0
 	for i := 0; i < len(s); i++ {
-		if s[i] == sep && count < 2 {
+		if s[i] == sep && count < n-1 {
 			result = append(result, s[start:i])
 			start = i + 1
 			count++

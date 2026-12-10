@@ -41,49 +41,91 @@ MSNP7 clients sign in with MD5 challenge-response instead of Passport. For this,
 - Windows XP (or later) with MSN Messenger installed
 - Local network (LAN recommended)
 
+## Tested server setups
+
+- Debian 12 LXC (in Proxmox 9)
+  - Minimum server specs (small group of clients)
+  - 256MB RAM
+  - 6GB Storage
+
 ## Setup
 
 ### 1. Clone this repository
 
-\`\`\`bash
+```bash
 git clone https://github.com/sabaraido/lingua-franca-messenger.git
 cd lingua-franca-messenger
-\`\`\`
+```
 
 ### 2. Configure environment
 
-\`\`\`bash
+```bash
 cp .env.example .env
-\`\`\`
+```
 
 Edit \`.env\` and set your server's IP address:
 
-\`\`\`
+```
 LFM_PUBLIC_HOST=192.168.1.x
-\`\`\`
+```
 
 Generate your own root CA and Passport server certificate:
 
-\`\`\`bash
+```bash
 scripts/gen-certs.sh
-\`\`\`
+```
 
 Keep \`ca/ca-key.pem\` private. Clients trust this CA as a root authority, so anyone with the key could forge certificates for any site. Never commit or share \`ca/\`, \`certs/\` or \`.env\` (they are listed in \`.gitignore\`).
 
 ### 3. Start the server
 
-\`\`\`bash
+```bash
 docker build -f Dockerfile.base -t lfm-base:latest .   # first time only (OpenSSL 1.0.2 + stunnel)
 docker compose up -d --build
-\`\`\`
+```
 
-### 4. Add a user
+### User management
 
-\`\`\`bash
+#### 4. Add a user
+
+```bash
 docker compose exec lfm-server /app/lfm -adduser your@email.com:password:DisplayName
-\`\`\`
+```
 
 The running server picks up the change automatically; no restart is needed. Passwords are stored as bcrypt hashes. Hashes created by older versions (SHA-256) are upgraded to bcrypt on the user's next successful sign-in.
+
+#### Change password
+
+To change an existing user's password, use `-chpass` with `email:oldpassword:newpassword`. The change only goes through if the email and old password match the stored hash; the new password is then stored as a bcrypt hash (and the MSNP7 MD5 auth value, if present, is recomputed for it).
+
+```bash
+docker compose exec lfm-server /app/lfm -chpass your@email.com:oldpassword:newpassword
+```
+
+#### Update user profile info
+
+To update a user's profile description and interest tags, use `-setprofile` with `email:password:description[:tags]`. The change only goes through if the email and password match the stored hash. Tags are comma-separated: include the tag section to replace them (an empty one clears them), or omit it entirely to keep the current tags; an empty description clears it.
+
+```bash
+docker compose exec lfm-server /app/lfm -setprofile your@email.com:password:I like retro gaming:retro,gaming
+```
+
+No restart is needed; the running server picks up the change automatically.
+
+#### Searching for users
+
+To look up users, use `-finduser` with a search term. It does a case-insensitive substring match against each user's profile description, email address and interest tags, and prints the matching profiles (email, friendly name, description and tags — never password hashes or MD5 auth values). Use `-count N` to limit how many profiles are shown; it defaults to 1, and a value below 1 shows all matches.
+
+```bash
+docker compose exec lfm-server /app/lfm -finduser retro -count 10
+```
+
+With no search term (or an empty one), a random existing user is returned instead; combine it with `-count` to pick more at once:
+
+```bash
+docker compose exec lfm-server /app/lfm -finduser ""
+docker compose exec lfm-server /app/lfm -finduser "" -count 5
+```
 
 ### 5. Configure client PC
 
@@ -93,14 +135,14 @@ On the client PC, set the preferred DNS server to the server's IP (\`192.168.1.x
 **Control Panel → Network Connections → Local Area Connection → Properties → Internet Protocol (TCP/IP) → Use the following DNS server addresses**.
 Leave the alternate DNS server empty, then run \`ipconfig /flushdns\`.
 
-If the client needs internet access too, set \`LFM_DNS_UPSTREAM=8.8.8.8:53\` (or your router) in \`.env\` to forward other names. To disable the built-in DNS server, set \`LFM_DNS_ADDR=off\` and edit the client's \`hosts\` file instead:
+If the client needs internet access too, set \`LFM_DNS_UPSTREAM=8.8.8.8:53\` (or your router) in \`.env\` to forward other names. To disable the built-in DNS server, set \`LFM_DNS_ADDR=off\` and edit the client's \`hosts\` file instead ( for Windows users: located at C:\Windows\system32\drivers\ets\ ) :
 
-\`\`\`
+```
 192.168.1.x   messenger.hotmail.com
 192.168.1.x   gateway.messenger.hotmail.com
 192.168.1.x   nexus.passport.com
 192.168.1.x   login.passport.com
-\`\`\`
+```
 
 ### 6. Install CA certificate
 
@@ -112,7 +154,7 @@ Launch MSN Messenger and sign in with the credentials you created in step 4.
 
 ## Architecture
 
-\`\`\`
+```
 [MSN Messenger Client]
         |
         | TCP :1863 (Dispatch Server)
@@ -132,14 +174,26 @@ Launch MSN Messenger and sign in with the credentials you created in step 4.
         | TCP :1865 (Switchboard Server)
         |
 [Switchboard Server] ──→ routes messages between users
-\`\`\`
+```
+
+### Internal documentation
+
+For how the code itself is organized and works (each file has English and 日本語 sections):
+
+- [docs/architecture.md](docs/architecture.md) — process wiring, ports, env vars, CLI flags
+- [docs/core-package.md](docs/core-package.md) — user store, tokens/tickets, auth crypto, protocol negotiation
+- [docs/dispatch-server.md](docs/dispatch-server.md) — version negotiation and NS redirect
+- [docs/notification-server.md](docs/notification-server.md) — login, presence, contact lists (the core server)
+- [docs/switchboard-server.md](docs/switchboard-server.md) — chat sessions, invites, message relay
+- [docs/passport-server.md](docs/passport-server.md) — Passport/RST.srf/RST2.srf emulation and the ABCH address book
+- [docs/side-servers.md](docs/side-servers.md) — built-in DNS server and client-config web endpoint
 
 ## Development
 
-\`\`\`bash
+```bash
 go vet ./...
 go test -race ./...
-\`\`\`
+```
 
 \`src/integration\` starts the real servers and drives simulated MSNP8 (5.0) and MSNP10 (6.2) clients through sign-in, presence, blocking, reverse-list notifications, duplicate sign-in and cross-version chat.
 
