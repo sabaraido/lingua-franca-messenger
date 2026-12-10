@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"math/rand"
+	mrand "math/rand"
 	"os"
 	"strings"
 	"sync"
@@ -337,7 +337,7 @@ func (s *UserStore) SearchProfiles(query string, count int) []Profile {
 		for _, u := range s.users {
 			matches = append(matches, u)
 		}
-		rand.Shuffle(len(matches), func(i, j int) { matches[i], matches[j] = matches[j], matches[i] })
+		mrand.Shuffle(len(matches), func(i, j int) { matches[i], matches[j] = matches[j], matches[i] })
 	} else {
 		for _, u := range s.users {
 			if profileMatches(u, q) {
